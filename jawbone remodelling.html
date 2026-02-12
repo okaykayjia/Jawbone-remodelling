@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jaw Bone Remodeling Simulation</title>
+    
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- React & ReactDOM (Standalone via CDN) -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- Babel for in-browser JSX compiling -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body class="bg-slate-900 p-4 lg:p-8 min-h-screen flex items-center justify-center font-sans text-slate-100 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-slate-800 via-slate-900 to-black">
+
+    <!-- The React app will be injected here -->
+    <div id="root" class="w-full"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        // --- Custom SVG Icons ---
+        const Play = ({ size = 24, fill = "none", className = "" }) => <svg width={size} height={size} viewBox="0 0 24 24" fill={fill} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polygon points="5 3 19 12 5 21 5 3"/></svg>;
+        const Pause = ({ size = 24, className = "" }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>;
+        const RotateCcw = ({ size = 24, className = "" }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>;
+        const ChevronLeft = ({ size = 24, className = "" }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polyline points="15 18 9 12 15 6"/></svg>;
+        const ChevronRight = ({ size = 24, className = "" }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polyline points="9 18 15 12 9 6"/></svg>;
+        const Info = ({ size = 24, className = "" }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>;
+        const Activity = ({ size = 24, className = "" }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>;
+        const Check = ({ size = 24, className = "" }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polyline points="20 6 9 17 4 12"/></svg>;
+
+        const JawBoneRemodeling = () => {
+            const phases = [
+                {
+                id: 'resting', title: '1. Quiescence',
+                description: 'The jaw bone surface is covered by flat bone lining cells. Deep inside, Osteocytes act as a sensory network, communicating via long dendrites (canaliculi) to monitor mechanical strain from chewing.',
+                cells: ['lining', 'osteocytes'], action: 'Monitoring'
+                },
+                {
+                id: 'activation', title: '2. Activation',
+                description: 'Mechanical stress or hormonal changes trigger osteocytes to release RANKL signals. Lining cells retract, exposing the bone. Pre-osteoclasts are recruited from the bloodstream.',
+                cells: ['lining-retracting', 'osteocytes-active', 'pre-osteoclasts'], action: 'Signaling'
+                },
+                {
+                id: 'resorption', title: '3. Resorption',
+                description: 'Precursors fuse into a massive, multinucleated Osteoclast. It seals tightly to the bone and pumps out acid and enzymes, dissolving the mineralized matrix and carving out a resorption pit.',
+                cells: ['osteoclasts', 'osteocytes'], action: 'Dissolving'
+                },
+                {
+                id: 'reversal', title: '4. Reversal',
+                description: 'The osteoclast leaves or undergoes apoptosis. Macrophage-like cells sweep in to clean up the microscopic debris, preparing a smooth "cement line" for new bone.',
+                cells: ['macrophages', 'osteocytes'], action: 'Cleaning'
+                },
+                {
+                id: 'formation', title: '5. Formation',
+                description: 'Plump, cuboidal Osteoblasts arrive and begin secreting Osteoid (a soft, unmineralized collagen matrix) to fill the pit. Some osteoblasts get buried in their own matrix to become new osteocytes.',
+                cells: ['osteoblasts', 'osteocytes', 'new-osteocytes'], action: 'Building'
+                },
+                {
+                id: 'mineralization', title: '6. Mineralization',
+                description: 'Calcium and phosphate ions crystallize within the osteoid to form hard hydroxyapatite. The bone is fully restored, and surface osteoblasts flatten back into resting lining cells.',
+                cells: ['lining-forming', 'osteocytes-mature'], action: 'Hardening'
+                }
+            ];
+
+            const [currentPhaseIndex, setCurrentPhaseIndex] = useState(0);
+            const [isPlaying, setIsPlaying] = useState(false);
+            const [showLabels, setShowLabels] = useState(true);
+
+            useEffect(() => {
+                let interval;
+                if (isPlaying) {
+                interval = setInterval(() => {
+                    setCurrentPhaseIndex((prev) => (prev + 1) % phases.length);
+                }, 4500); // Slightly longer for better reading
+                }
+                return () => clearInterval(interval);
+            }, [isPlaying]);
+
+            const nextPhase = () => { setCurrentPhaseIndex((prev) => (prev + 1) % phases.length); setIsPlaying(false); };
+            const prevPhase = () => { setCurrentPhaseIndex((prev) => (prev === 0 ? phases.length - 1 : prev - 1)); setIsPlaying(false); };
+            const setPhase = (index) => { setCurrentPhaseIndex(index); setIsPlaying(false); };
+            const reset = () => { setCurrentPhaseIndex(0); setIsPlaying(false); };
+
+            const currentPhase = phases[currentPhaseIndex];
+
+            // --- Custom Animations ---
+            const customStyles = `
+                .anim-acid { animation: drop 1.5s infinite ease-in; }
+                .anim-acid-delay { animation: drop 1.5s infinite ease-in 0.75s; }
+                .anim-vesicle { animation: dropVesicle 2s infinite ease-in; }
+                .anim-vesicle-delay { animation: dropVesicle 2s infinite ease-in 1s; }
+                .anim-rankl-1 { animation: floatUp1 2.5s infinite ease-out; }
+                .anim-rankl-2 { animation: floatUp2 2.5s infinite ease-out 1.25s; }
+                .anim-float { animation: floating 4s infinite ease-in-out; }
+                .anim-float-fast { animation: floating 2s infinite ease-in-out; }
+                .anim-sweep { animation: sweep 3.5s infinite ease-in-out; }
+                .anim-arrive { animation: arrive 1.5s forwards cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+                .anim-pulse-glow { animation: pulseGlow 2s infinite alternate; }
+                .anim-flow { animation: flow 12s infinite linear; }
+                .anim-ion-1 { animation: ionDrop 2.5s infinite ease-in; }
+                .anim-ion-2 { animation: ionDrop 3s infinite ease-in 1s; }
+                .anim-ion-3 { animation: ionDrop 2.2s infinite ease-in 1.5s; }
+                .anim-ion-4 { animation: ionDrop 2.8s infinite ease-in 0.5s; }
+                
+                @keyframes drop { 0% { transform: translateY(0); opacity: 1; filter: brightness(1.5); } 100% { transform: translateY(30px); opacity: 0; filter: brightness(0.5); } }
+                @keyframes dropVesicle { 0% { transform: translateY(0); opacity: 1; } 100% { transform: translateY(20px); opacity: 0; } }
+                @keyframes floatUp1 { 0% { transform: translate(0, 0) scale(0.5); opacity: 0; } 20% { opacity: 1; } 100% { transform: translate(-30px, -90px) scale(2); opacity: 0; } }
+                @keyframes floatUp2 { 0% { transform: translate(0, 0) scale(0.5); opacity: 0; } 20% { opacity: 1; } 100% { transform: translate(30px, -100px) scale(2); opacity: 0; } }
+                @keyframes floating { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+                @keyframes sweep { 0%, 100% { transform: translateX(0) rotate(-5deg); } 50% { transform: translateX(35px) rotate(5deg); } }
+                @keyframes arrive { 0% { transform: translateY(-50px) scale(0.8); opacity: 0; } 100% { transform: translateY(0) scale(1); opacity: 1; } }
+                @keyframes pulseGlow { 0% { filter: drop-shadow(0 0 5px rgba(16, 185, 129, 0.4)); opacity: 0.8; } 100% { filter: drop-shadow(0 0 18px rgba(16, 185, 129, 1)); opacity: 1; } }
+                @keyframes flow { 0% { transform: translateX(0); } 100% { transform: translateX(-150px); } }
+                @keyframes ionDrop { 0% { transform: translateY(-30px) scale(0.5); opacity: 0; } 20% { opacity: 1; } 80% { opacity: 1; } 100% { transform: translateY(40px) scale(1.5); opacity: 0; } }
+                .bone-transition { transition: d 2.5s cubic-bezier(0.4, 0, 0.2, 1), fill 2.5s ease-in-out; }
+            `;
+
+            // --- SVG Components ---
+            const Gradients = () => (
+                <defs>
+                {/* ADVANCED FILTERS */}
+                <filter id="drop-shadow" x="-50%" y="-50%" width="200%" height="200%">
+                    <feDropShadow dx="3" dy="10" stdDeviation="6" floodColor="#000000" floodOpacity="0.5" />
+                </filter>
+                <filter id="shadow-sm" x="-30%" y="-30%" width="160%" height="160%">
+                    <feDropShadow dx="1" dy="4" stdDeviation="3" floodColor="#000000" floodOpacity="0.4" />
+                </filter>
+                <filter id="neon-glow" x="-50%" y="-50%" width="200%" height="200%">
+                    <feGaussianBlur stdDeviation="4" result="coloredBlur"/>
+                    <feMerge>
+                        <feMergeNode in="coloredBlur"/>
+                        <feMergeNode in="SourceGraphic"/>
+                    </feMerge>
+                </filter>
+                <filter id="bone-texture">
+                    <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="3" result="noise" />
+                    <feColorMatrix type="matrix" values="1 0 0 0 0.9   0 1 0 0 0.88   0 0 1 0 0.8   0 0 0 0.25 0" in="noise" result="coloredNoise" />
+                    <feBlend in="SourceGraphic" in2="coloredNoise" mode="multiply" />
+                </filter>
+
+                {/* RICH TEXTURE GRADIENTS */}
+                <linearGradient id="grad-tissue-bg" x1="0%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stopColor="#4c0519" />
+                    <stop offset="70%" stopColor="#9f1239" />
+                    <stop offset="100%" stopColor="#f43f5e" />
+                </linearGradient>
+
+                <linearGradient id="grad-bone-base" x1="0%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stopColor="#fef3c7" />
+                    <stop offset="30%" stopColor="#fde68a" />
+                    <stop offset="100%" stopColor="#92400e" />
+                </linearGradient>
+
+                <radialGradient id="grad-osteoclast" cx="45%" cy="35%" r="65%" fx="35%" fy="35%">
+                    <stop offset="0%" stopColor="#fbcfe8" />
+                    <stop offset="30%" stopColor="#db2777" />
+                    <stop offset="80%" stopColor="#831843" />
+                    <stop offset="100%" stopColor="#4c0519" />
+                </radialGradient>
+
+                <radialGradient id="grad-nucleus" cx="35%" cy="35%" r="60%">
+                    <stop offset="0%" stopColor="#fae8ff" />
+                    <stop offset="25%" stopColor="#c026d3" />
+                    <stop offset="70%" stopColor="#701a75" />
+                    <stop offset="100%" stopColor="#4a044e" />
+                </radialGradient>
+
+                <linearGradient id="grad-tentacle" x1="0%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stopColor="#be185d" />
+                    <stop offset="100%" stopColor="#4a044e" />
+                </linearGradient>
+
+                <radialGradient id="grad-glow" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stopColor="#fef08a" stopOpacity="1" />
+                    <stop offset="40%" stopColor="#f59e0b" stopOpacity="0.8" />
+                    <stop offset="70%" stopColor="#b91c1c" stopOpacity="0.4" />
+                    <stop offset="100%" stopColor="#7f1d1d" stopOpacity="0" />
+                </radialGradient>
+                
+                <radialGradient id="grad-osteoblast" cx="30%" cy="30%" r="70%" fx="30%" fy="30%">
+                    <stop offset="0%" stopColor="#bfdbfe" />
+                    <stop offset="40%" stopColor="#2563eb" />
+                    <stop offset="100%" stopColor="#1e3a8a" />
+                </radialGradient>
+                
+                <radialGradient id="grad-osteocyte" cx="35%" cy="35%" r="65%">
+                    <stop offset="0%" stopColor="#a7f3d0" />
+                    <stop offset="40%" stopColor="#059669" />
+                    <stop offset="100%" stopColor="#064e3b" />
+                </radialGradient>
+
+                <radialGradient id="grad-osteocyte-new" cx="35%" cy="35%" r="65%">
+                    <stop offset="0%" stopColor="#fde68a" />
+                    <stop offset="40%" stopColor="#d97706" />
+                    <stop offset="100%" stopColor="#78350f" />
+                </radialGradient>
+
+                <radialGradient id="grad-macrophage" cx="35%" cy="35%" r="65%">
+                    <stop offset="0%" stopColor="#99f6e4" />
+                    <stop offset="50%" stopColor="#0f766e" />
+                    <stop offset="100%" stopColor="#134e4a" />
+                </radialGradient>
+                
+                <radialGradient id="grad-pre" cx="35%" cy="35%" r="65%">
+                    <stop offset="0%" stopColor="#fecaca" />
+                    <stop offset="50%" stopColor="#dc2626" />
+                    <stop offset="100%" stopColor="#7f1d1d" />
+                </radialGradient>
+                
+                <radialGradient id="grad-lining" cx="50%" cy="20%" r="80%">
+                    <stop offset="0%" stopColor="#f8fafc" />
+                    <stop offset="100%" stopColor="#475569" />
+                </radialGradient>
+
+                <linearGradient id="osteoidGradient" x1="0" x2="0" y1="0" y2="1">
+                    <stop offset="0%" stopColor="#fef08a" />
+                    <stop offset="100%" stopColor="#d97706" />
+                </linearGradient>
+
+                {/* Refined Lamellae Pattern */}
+                <pattern id="lamellae" x="0" y="0" width="120" height="25" patternUnits="userSpaceOnUse">
+                    <path d="M0,12 Q30,0 60,12 T120,12" fill="none" stroke="#b45309" strokeWidth="1.5" opacity="0.25" />
+                    <path d="M0,25 Q30,13 60,25 T120,25" fill="none" stroke="#b45309" strokeWidth="1" opacity="0.15" />
+                </pattern>
+                </defs>
+            );
+
+            // Refined Faces to blend with 3D aesthetic
+            const CuteFace = ({ variant, x, y, scale = 1 }) => {
+                return (
+                <g transform={`translate(${x}, ${y}) scale(${scale})`}>
+                    {variant === 'sleepy' && (
+                    <g>
+                        <path d="M-5,0 Q-3,1.5 -1,0 M1,0 Q3,1.5 5,0" stroke="#f8fafc" strokeWidth="1.5" fill="none" strokeLinecap="round" opacity="0.9" />
+                        <text x="4" y="-5" fontSize="6" fill="#f8fafc" className="anim-float" style={{fontWeight: 'bold', opacity: 0.7}}>Z</text>
+                    </g>
+                    )}
+                    {variant === 'alert' && (
+                    <g>
+                        <circle cx="-3" cy="-1.5" r="1.5" fill="#f8fafc" />
+                        <circle cx="3" cy="-1.5" r="1.5" fill="#f8fafc" />
+                        <ellipse cx="0" cy="2.5" rx="1.5" ry="2.5" fill="#f8fafc" />
+                        <circle cx="-5" cy="0.5" r="1.5" fill="#10b981" filter="url(#neon-glow)" />
+                        <circle cx="5" cy="0.5" r="1.5" fill="#10b981" filter="url(#neon-glow)" />
+                    </g>
+                    )}
+                    {variant === 'hungry' && (
+                    <g>
+                        <circle cx="-7" cy="-4" r="2.5" fill="#0f172a" />
+                        <circle cx="7" cy="-4" r="2.5" fill="#0f172a" />
+                        <circle cx="-7.5" cy="-4.5" r="1" fill="#f8fafc" />
+                        <circle cx="6.5" cy="-4.5" r="1" fill="#f8fafc" />
+                        <path d="M-10,-8 L-4,-5 M10,-8 L4,-5" stroke="#0f172a" strokeWidth="2" strokeLinecap="round" />
+                        <path d="M-6,2 Q0,11 6,2 Z" fill="#4c0519" />
+                        <path d="M-4,2 L-2.5,5 L-1,2 L0.5,5 L2,2 L3.5,5 L5,2 Z" fill="#f8fafc" />
+                    </g>
+                    )}
+                    {variant === 'happy' && (
+                    <g>
+                        <path d="M-4,-1.5 Q-3,-3.5 -2,-1.5 M2,-1.5 Q3,-3.5 4,-1.5" stroke="#f8fafc" strokeWidth="1.5" fill="none" strokeLinecap="round" />
+                        <path d="M-2.5,1.5 Q0,5.5 2.5,1.5" stroke="#f8fafc" strokeWidth="1.5" fill="none" strokeLinecap="round" />
+                        <circle cx="-5" cy="0" r="1.5" fill="#93c5fd" opacity="0.9" filter="url(#neon-glow)" />
+                        <circle cx="5" cy="0" r="1.5" fill="#93c5fd" opacity="0.9" filter="url(#neon-glow)" />
+                    </g>
+                    )}
+                    {variant === 'sweeping' && (
+                    <g>
+                        <path d="M-4.5,-1 L-2,-2.5 L-4.5,-4 M4.5,-1 L2,-2.5 L4.5,-4" stroke="#f8fafc" strokeWidth="1.5" fill="none" strokeLinecap="round" />
+                        <path d="M-2,2 Q0,4 2,2" stroke="#f8fafc" strokeWidth="1.5" fill="none" strokeLinecap="round" />
+                        <circle cx="-4.5" cy="0" r="1.5" fill="#5eead4" opacity="0.8" />
+                        <circle cx="4.5" cy="0" r="1.5" fill="#5eead4" opacity="0.8" />
+                        <path d="M6,-5 C8,-5 8,-2.5 6,-2.5 C4.5,-2.5 4.5,-5 6,-5 Z" fill="#5eead4" filter="url(#neon-glow)" />
+                    </g>
+                    )}
+                    {variant === 'pre' && (
+                    <g>
+                        <circle cx="-2.5" cy="-1" r="1.2" fill="#f8fafc" />
+                        <circle cx="2.5" cy="-1" r="1.2" fill="#f8fafc" />
+                        <circle cx="0" cy="2.5" r="1" fill="#f8fafc" />
+                        <circle cx="-4" cy="1" r="1" fill="#fecaca" opacity="0.8" />
+                        <circle cx="4" cy="1" r="1" fill="#fecaca" opacity="0.8" />
+                    </g>
+                    )}
+                </g>
+                );
+            };
+
+            const Osteocyte = ({ cx, cy, active, isNew = false }) => (
+                <g className={`transition-all duration-1000 ${active ? 'anim-pulse-glow' : ''}`}>
+                    <path 
+                        d={`M${cx},${cy} Q${cx-15},${cy-20} ${cx-30},${cy-10} M${cx},${cy} Q${cx+15},${cy-20} ${cx+30},${cy-10} M${cx},${cy} Q${cx-15},${cy+20} ${cx-30},${cy+10} M${cx},${cy} Q${cx+15},${cy+20} ${cx+30},${cy+10} M${cx},${cy} Q${cx-5},${cy-30} ${cx},${cy-40} M${cx},${cy} Q${cx+5},${cy+30} ${cx},${cy+40}`}
+                        stroke={isNew ? "#f59e0b" : "#10b981"} strokeWidth={active ? "2.5" : "1.5"} fill="none" opacity={active ? "1" : "0.6"} filter={active ? "url(#neon-glow)" : "url(#shadow-sm)"}
+                    />
+                    
+                    <g filter="url(#drop-shadow)">
+                        <ellipse cx={cx} cy={cy} rx="12" ry="9" fill={isNew ? "url(#grad-osteocyte-new)" : "url(#grad-osteocyte)"} />
+                        <ellipse cx={cx - 4} cy={cy - 4} rx="3" ry="1.5" fill="rgba(255,255,255,0.7)" transform={`rotate(-20 ${cx-4} ${cy-4})`} />
+                    </g>
+                    
+                    <CuteFace variant={active ? 'alert' : 'sleepy'} x={cx} y={cy} scale={0.9} />
+                    
+                    {active && (
+                        <g>
+                        <circle cx={cx} cy={cy} r="25" stroke="#10b981" fill="none" className="animate-ping" strokeWidth="2" filter="url(#neon-glow)" opacity="0.6" />
+                        <g className="anim-rankl-1"><circle cx={cx} cy={cy-15} r="4" fill="#ef4444" filter="url(#neon-glow)" /><text x={cx} y={cy-22} fontSize="12" fill="#fca5a5" textAnchor="middle" fontWeight="900" filter="url(#drop-shadow)">RANKL</text></g>
+                        <g className="anim-rankl-2"><circle cx={cx} cy={cy-15} r="4" fill="#ef4444" filter="url(#neon-glow)" /></g>
+                        </g>
+                    )}
+                </g>
+            );
+
+            const Osteoclast = ({ x, y }) => (
+                <g transform={`translate(${x}, ${y})`}>
+                    <g className="anim-float">
+                        {/* Acid Pit Glow */}
+                        <ellipse cx="30" cy="15" rx="70" ry="38" fill="url(#grad-glow)" className="animate-pulse" style={{ animationDuration: '1.2s' }} filter="url(#neon-glow)" />
+                        
+                        <g filter="url(#drop-shadow)">
+                            <path d="M-10,0 C-20,10 -20,25 -15,30 C-10,20 -2,10 5,5 Z M10,-5 C5,15 2,30 8,35 C12,25 15,10 18,0 Z M45,0 C50,15 55,25 50,32 C45,20 40,10 38,-2 Z" fill="url(#grad-tentacle)" opacity="0.95"/>
+                            <path d="M-15,0 C-25,-15 -10,-40 15,-45 C30,-50 50,-45 60,-40 C75,-30 80,-10 75,5 Z" fill="url(#grad-osteoclast)" />
+                            
+                            <path d="M -5,-35 Q 15,-45 40,-42" stroke="rgba(255,255,255,0.5)" strokeWidth="3" fill="none" strokeLinecap="round" />
+                            
+                            <g fill="#4c0519" opacity="0.3">
+                                <circle cx="5" cy="-15" r="2" /><circle cx="15" cy="-25" r="2.5" /><circle cx="45" cy="-28" r="1.5" />
+                                <circle cx="55" cy="-15" r="2.5" /><circle cx="65" cy="-5" r="2" />
+                                <circle cx="20" cy="-5" r="2" /><circle cx="35" cy="-8" r="1.5" /><circle cx="50" cy="-20" r="2" />
+                            </g>
+
+                            <g>
+                                <circle cx="10" cy="-25" r="5.5" fill="url(#grad-nucleus)" />
+                                <circle cx="28" cy="-35" r="6.5" fill="url(#grad-nucleus)" />
+                                <circle cx="45" cy="-32" r="6" fill="url(#grad-nucleus)" />
+                                <circle cx="62" cy="-20" r="5" fill="url(#grad-nucleus)" />
+                                <circle cx="22" cy="-16" r="5.5" fill="url(#grad-nucleus)" />
+                                <circle cx="40" cy="-17" r="6" fill="url(#grad-nucleus)" />
+                            </g>
+                        </g>
+
+                        <path d="M 0,-2 C -5,15 -8,28 -3,35 C 0,25 4,10 8,-2 Z" fill="url(#grad-tentacle)" filter="url(#shadow-sm)" />
+                        <path d="M 12,-4 C 12,15 9,25 12,38 C 15,25 19,10 22,-4 Z" fill="url(#grad-tentacle)" filter="url(#shadow-sm)" />
+                        <path d="M 25,-4 C 25,15 22,28 27,40 C 30,25 32,15 35,-2 Z" fill="url(#grad-tentacle)" filter="url(#shadow-sm)" />
+                        <path d="M 38,-4 C 41,15 38,25 44,36 C 46,25 48,15 48,-2 Z" fill="url(#grad-tentacle)" filter="url(#shadow-sm)" />
+                        <path d="M 52,-2 C 59,15 59,25 54,32 C 52,20 49,10 46,0 Z" fill="url(#grad-tentacle)" filter="url(#shadow-sm)" />
+
+                        <CuteFace variant="hungry" x="32" y="-12" scale={1.8} />
+
+                        <g className="anim-acid"><circle cx="15" cy="15" r="3" fill="#fef08a" filter="url(#neon-glow)"/><circle cx="25" cy="25" r="2" fill="#fffbeb" filter="url(#neon-glow)"/></g>
+                        <g className="anim-acid anim-acid-delay"><circle cx="40" cy="12" r="3.5" fill="#fef08a" filter="url(#neon-glow)"/><circle cx="30" cy="20" r="2.5" fill="#fffbeb" filter="url(#neon-glow)"/></g>
+                        <g className="anim-acid" style={{ animationDelay: '0.4s' }}><circle cx="55" cy="18" r="2" fill="#fde68a" filter="url(#neon-glow)"/><circle cx="10" cy="22" r="1.5" fill="#fff" filter="url(#neon-glow)"/></g>
+                    </g>
+                </g>
+            );
+
+            const Osteoblast = ({ x, y, delay = "0s" }) => (
+                <g transform={`translate(${x}, ${y})`}>
+                    <g className="anim-float" style={{ animationDelay: delay }} filter="url(#drop-shadow)">
+                        <path d="M0,6 Q5,-4 15,-4 Q25,-4 30,6 L30,24 Q25,34 15,34 Q5,34 0,24 Z" fill="url(#grad-osteoblast)" stroke="#1e40af" strokeWidth="1.5" />
+                        <path d="M 4,10 Q 6,3 15,3" stroke="rgba(255,255,255,0.7)" strokeWidth="2.5" fill="none" strokeLinecap="round" />
+                        
+                        <CuteFace variant="happy" x="15" y="14" scale={1.3} />
+                        
+                        <circle cx="12" cy="28" r="3" fill="#bfdbfe" className="anim-vesicle" style={{ animationDelay: delay }} filter="url(#neon-glow)" />
+                        <circle cx="18" cy="28" r="3" fill="#bfdbfe" className="anim-vesicle anim-vesicle-delay" style={{ animationDelay: delay }} filter="url(#neon-glow)" />
+                    </g>
+                </g>
+            );
+
+            const LiningCell = ({ x, y, width = 45 }) => (
+                <g transform={`translate(${x}, ${y})`} filter="url(#shadow-sm)">
+                    <path d={`M0,5 Q${width/2},-4 ${width},5 L${width},10 L0,10 Z`} fill="url(#grad-lining)" stroke="#475569" strokeWidth="1" />
+                    <ellipse cx={width/2} cy="3.5" rx="8" ry="2" fill="rgba(255,255,255,0.4)" />
+                    <CuteFace variant="sleepy" x={width/2} y={5} scale={0.8} />
+                </g>
+            );
+
+            const PreOsteoclast = ({ x, y, delay="0s" }) => (
+                <g transform={`translate(${x}, ${y})`}>
+                    <g className="anim-arrive" style={{ animationDelay: delay }} filter="url(#drop-shadow)">
+                        <circle r="12" fill="url(#grad-pre)" stroke="#7f1d1d" strokeWidth="1" />
+                        <path d="M -6,-6 A 6,6 0 0,1 2,-8" stroke="rgba(255,255,255,0.6)" strokeWidth="2" fill="none" strokeLinecap="round" />
+                        <CuteFace variant="pre" x="0" y="0" scale={1.3} />
+                    </g>
+                </g>
+            );
+
+            const Macrophage = ({ x, y }) => (
+                <g transform={`translate(${x}, ${y})`}>
+                    <g className="anim-sweep" filter="url(#drop-shadow)">
+                        <circle r="14" fill="url(#grad-macrophage)" stroke="#0f766e" strokeWidth="1" />
+                        <path d="M -7,-7 A 7,7 0 0,1 3,-9" stroke="rgba(255,255,255,0.6)" strokeWidth="2" fill="none" strokeLinecap="round" />
+                        <CuteFace variant="sweeping" x="0" y="-1" scale={1.2} />
+                    </g>
+                </g>
+            );
+
+            // New: Calcium and Phosphate Ions falling into Osteoid
+            const MineralIons = ({ x, y }) => (
+                <g transform={`translate(${x}, ${y})`}>
+                    <g className="anim-ion-1"><circle cx="0" cy="0" r="2.5" fill="#60a5fa" filter="url(#neon-glow)"/></g>
+                    <g className="anim-ion-2"><circle cx="20" cy="-10" r="3" fill="#fde047" filter="url(#neon-glow)"/></g>
+                    <g className="anim-ion-3"><circle cx="40" cy="5" r="2" fill="#60a5fa" filter="url(#neon-glow)"/></g>
+                    <g className="anim-ion-4"><circle cx="60" cy="-5" r="2.5" fill="#fde047" filter="url(#neon-glow)"/></g>
+                </g>
+            );
+
+            // --- Render Logic ---
+            const renderEnvironment = () => (
+                <g>
+                    <rect x="-20" y="-20" width="640" height="200" fill="url(#grad-tissue-bg)" />
+                    <g filter="url(#neon-glow)" opacity="0.3" className="anim-flow">
+                        <path d="M-50,20 Q100,80 250,10 T600,60" fill="none" stroke="#be123c" strokeWidth="15" strokeLinecap="round" />
+                        <path d="M0,100 Q150,40 300,90 T700,50" fill="none" stroke="#4c0519" strokeWidth="20" strokeLinecap="round" />
+                        <path d="M200,10 Q350,120 500,20 T800,100" fill="none" stroke="#e11d48" strokeWidth="8" strokeLinecap="round" />
+                    </g>
+                </g>
+            );
+
+            const renderBoneSurface = () => {
+                const isPit = ['resorption', 'reversal', 'formation'].includes(currentPhase.id);
+                // Smoother, deeper pit for dramatic effect
+                const bonePath = isPit 
+                ? "M-20,340 L620,340 L620,150 L430,150 C380,260 220,260 170,150 L-20,150 Z" 
+                : "M-20,340 L620,340 L620,150 L430,150 C380,150 220,150 170,150 L-20,150 Z";
+                
+                const osteoidOpacity = currentPhase.id === 'formation' || currentPhase.id === 'mineralization' ? 1 : 0;
+                const mineralizeOpacity = currentPhase.id === 'mineralization' ? 1 : 0;
+
+                return (
+                <g>
+                    <Gradients />
+                    
+                    {/* Rich Textured Bone Matrix */}
+                    <g filter="url(#bone-texture)" className="bone-transition">
+                        <path d={bonePath} fill="url(#grad-bone-base)" />
+                    </g>
+                    <path d={bonePath} fill="url(#lamellae)" className="bone-transition" />
+                    
+                    {/* Hard edge for bone surface */}
+                    <path d={bonePath.replace("M-20,340 L620,340 L620,150", "M620,150").replace(" Z", "")} fill="none" stroke="#b45309" strokeWidth="4" className="bone-transition" opacity="0.6" />
+
+                    {/* Glowing Osteoid filling */}
+                    <path d="M180,155 C230,250 370,250 420,155 C370,180 230,180 180,155 Z" 
+                        fill="url(#osteoidGradient)" filter="url(#drop-shadow)" opacity={osteoidOpacity} className="transition-opacity duration-1000 ease-in-out" />
+                    
+                    {/* Mineralizing Overlay */}
+                    <path d="M170,150 C220,260 380,260 430,150 C380,150 220,150 170,150 Z" 
+                        fill="url(#grad-bone-base)" opacity={mineralizeOpacity} className="transition-opacity duration-1000 ease-in-out" />
+                </g>
+                );
+            };
+
+            const renderCells = () => {
+                const cells = [];
+                const isSignaling = currentPhase.id === 'activation';
+                cells.push(<Osteocyte key="oc1" cx={80} cy={260} active={isSignaling} />);
+                cells.push(<Osteocyte key="oc2" cx={520} cy={280} active={isSignaling} />);
+                cells.push(<Osteocyte key="oc3" cx={300} cy={310} active={isSignaling} />);
+                
+                if (currentPhase.id === 'formation' || currentPhase.id === 'mineralization') {
+                    cells.push(<Osteocyte key="oc-new" cx={300} cy={205} isNew={true} active={false} />);
+                }
+
+                if (currentPhase.id === 'resting') {
+                for(let i=-45; i<=600; i+=45) cells.push(<LiningCell key={`lc-${i}`} x={i} y={135} />);
+                } 
+                else if (currentPhase.id === 'activation') {
+                cells.push(<LiningCell key="lc--45" x={-45} y={135} />);
+                cells.push(<LiningCell key="lc-0" x={0} y={135} />);
+                cells.push(<LiningCell key="lc-45" x={45} y={135} />);
+                
+                cells.push(<LiningCell key="lc-510" x={510} y={135} />);
+                cells.push(<LiningCell key="lc-555" x={555} y={135} />);
+                cells.push(<LiningCell key="lc-600" x={600} y={135} />);
+                
+                cells.push(<PreOsteoclast key="pre1" x={240} y={90} delay="0s" />);
+                cells.push(<PreOsteoclast key="pre2" x={290} y={70} delay="0.3s" />);
+                cells.push(<PreOsteoclast key="pre3" x={340} y={85} delay="0.6s" />);
+                }
+                else if (currentPhase.id === 'resorption') {
+                    cells.push(<Osteoclast key="clast1" x={270} y={215} />);
+                    cells.push(<circle key="deb1" cx={290} cy={245} r="3" fill="#78350f" className="anim-float-fast" filter="url(#drop-shadow)" />);
+                    cells.push(<circle key="deb2" cx={320} cy={250} r="2.5" fill="#78350f" className="anim-float-fast" style={{animationDelay: '0.5s'}} filter="url(#drop-shadow)" />);
+                    cells.push(<circle key="deb3" cx={300} cy={255} r="2" fill="#78350f" className="anim-float-fast" style={{animationDelay: '1s'}} filter="url(#drop-shadow)" />);
+                }
+                else if (currentPhase.id === 'reversal') {
+                    cells.push(<Macrophage key="macro1" x={280} y={245} />);
+                    cells.push(<Macrophage key="macro2" x={330} y={240} />);
+                }
+                else if (currentPhase.id === 'formation') {
+                    cells.push(<Osteoblast key="ob1" x={190} y={160} delay="0s" />);
+                    cells.push(<Osteoblast key="ob2" x={245} y={205} delay="0.4s" />);
+                    cells.push(<Osteoblast key="ob3" x={325} y={205} delay="0.2s" />);
+                    cells.push(<Osteoblast key="ob4" x={380} y={160} delay="0.6s" />);
+                }
+                else if (currentPhase.id === 'mineralization') {
+                    for(let i=-45; i<=600; i+=45) cells.push(<LiningCell key={`lc-new-${i}`} x={i} y={135} />);
+                    
+                    // Add sparkling Calcium and Phosphate ions
+                    cells.push(<MineralIons key="ion1" x={220} y={140} />);
+                    cells.push(<MineralIons key="ion2" x={280} y={130} />);
+                    cells.push(<MineralIons key="ion3" x={340} y={145} />);
+                }
+                return cells;
+            };
+
+            return (
+                <div className="flex flex-col w-full max-w-5xl mx-auto">
+                    <style>{customStyles}</style>
+
+                    {/* Progress Tracker Bar */}
+                    <div className="flex justify-between items-center mb-6 relative">
+                        <div className="absolute top-1/2 left-0 right-0 h-1 bg-slate-800 -z-10 rounded-full transform -translate-y-1/2"></div>
+                        <div className="absolute top-1/2 left-0 h-1 bg-gradient-to-r from-blue-500 to-emerald-500 -z-10 rounded-full transform -translate-y-1/2 transition-all duration-700" style={{ width: `${(currentPhaseIndex / (phases.length - 1)) * 100}%` }}></div>
+                        
+                        {phases.map((phase, idx) => {
+                            const isActive = idx === currentPhaseIndex;
+                            const isPast = idx < currentPhaseIndex;
+                            return (
+                                <button key={phase.id} onClick={() => setPhase(idx)} className="group flex flex-col items-center gap-2 focus:outline-none">
+                                    <div className={`w-8 h-8 rounded-full flex items-center justify-center border-2 transition-all duration-500 shadow-lg
+                                        ${isActive ? 'bg-emerald-500 border-emerald-300 scale-125 shadow-[0_0_15px_rgba(16,185,129,0.5)]' : 
+                                          isPast ? 'bg-blue-600 border-blue-400' : 'bg-slate-800 border-slate-600 text-slate-500'}`}>
+                                        {isPast ? <Check size={16} className="text-white" /> : <span className={`text-xs font-bold ${isActive ? 'text-white' : ''}`}>{idx + 1}</span>}
+                                    </div>
+                                    <span className={`text-xs font-bold uppercase tracking-wider transition-colors duration-300 hidden sm:block
+                                        ${isActive ? 'text-emerald-400' : isPast ? 'text-slate-400' : 'text-slate-600'}`}>
+                                        {phase.id}
+                                    </span>
+                                </button>
+                            );
+                        })}
+                    </div>
+                    
+                    {/* Main UI Container */}
+                    <div className="bg-slate-900/60 backdrop-blur-xl rounded-3xl shadow-2xl border border-slate-700/50 p-6">
+                        
+                        <div className="mb-6 pb-4 border-b border-slate-700/50 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                            <div>
+                                <h1 className="text-3xl font-extrabold text-white flex items-center gap-3 drop-shadow-md">
+                                    <Activity className="text-rose-500" size={32} />
+                                    Jaw Bone Remodeling Cycle
+                                </h1>
+                                <p className="text-sm text-slate-400 mt-2 font-medium">Alveolar bone remodels faster than other bones due to the intense mechanical stress of mastication.</p>
+                            </div>
+                        </div>
+
+                        <div className="relative bg-black rounded-2xl border border-slate-700 overflow-hidden shadow-[0_0_50px_rgba(0,0,0,0.6)] mb-6 group w-full aspect-video">
+                            <svg viewBox="-20 -20 640 360" className="w-full h-full block">
+                                {renderEnvironment()}
+                                {renderBoneSurface()}
+                                {renderCells()}
+                                
+                                {/* Inner Shadow / Vignette Overlay to add massive depth */}
+                                <radialGradient id="vignette" cx="50%" cy="50%" r="70%">
+                                    <stop offset="50%" stopColor="transparent" />
+                                    <stop offset="100%" stopColor="rgba(0,0,0,0.8)" />
+                                </radialGradient>
+                                <rect x="-20" y="-20" width="640" height="360" fill="url(#vignette)" pointerEvents="none" />
+
+                                {showLabels && (
+                                    <g pointerEvents="none">
+                                        <text x="30" y="300" fill="#fef3c7" fontSize="14" fontWeight="900" filter="url(#drop-shadow)">Mineralized Bone Matrix</text>
+                                        <text x="30" y="320" fill="#fde68a" fontSize="12" fontWeight="600" opacity="0.8">Type I Collagen + Hydroxyapatite Crystals</text>
+                                        {currentPhase.id === 'resorption' && <text x="370" y="130" fill="#fca5a5" fontSize="14" fontWeight="900" filter="url(#drop-shadow)">Multinucleated Osteoclast</text>}
+                                        {currentPhase.id === 'reversal' && <text x="390" y="130" fill="#5eead4" fontSize="14" fontWeight="900" filter="url(#drop-shadow)">Sweeping Macrophages</text>}
+                                        {currentPhase.id === 'formation' && <text x="400" y="130" fill="#93c5fd" fontSize="14" fontWeight="900" filter="url(#drop-shadow)">Secretory Osteoblasts</text>}
+                                        {currentPhase.id === 'mineralization' && <text x="350" y="130" fill="#fef08a" fontSize="14" fontWeight="900" filter="url(#drop-shadow)">Ca²⁺ and PO₄³⁻ Crystallization</text>}
+                                    </g>
+                                )}
+                            </svg>
+
+                            {/* Floating Phase Info Card */}
+                            <div className="absolute top-6 right-6 bg-slate-900/80 backdrop-blur-lg p-5 rounded-2xl shadow-2xl border border-slate-600/50 max-w-sm z-10 transition-all duration-500">
+                                <span className="text-xs font-black uppercase tracking-widest text-slate-400 block mb-1">Phase {currentPhaseIndex + 1} of 6</span>
+                                <h3 className="text-2xl font-bold text-white leading-tight">{currentPhase.title}</h3>
+                                <div className="mt-3 flex items-center gap-2">
+                                    <span className={`px-3 py-1 rounded-full text-xs font-black tracking-wide shadow-inner
+                                        ${currentPhase.action === 'Dissolving' ? 'bg-rose-900/80 text-rose-200 border border-rose-500/50' : 
+                                        currentPhase.action === 'Building' ? 'bg-blue-900/80 text-blue-200 border border-blue-500/50' :
+                                        currentPhase.action === 'Signaling' ? 'bg-emerald-900/80 text-emerald-200 border border-emerald-500/50' :
+                                        'bg-slate-800 text-slate-300 border border-slate-500'}`}>
+                                        {currentPhase.action}
+                                    </span>
+                                </div>
+                            </div>
+
+                            {/* Legend Panel */}
+                            {showLabels && (
+                                <div className="absolute bottom-6 right-6 bg-slate-900/80 backdrop-blur-lg p-4 rounded-xl text-xs font-bold text-slate-200 border border-slate-600/50 shadow-2xl z-10 opacity-80 hover:opacity-100 transition-opacity">
+                                    <div className="flex items-center gap-3 mb-2.5"><div className="w-4 h-4 rounded-full bg-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.8)] border border-emerald-300"></div> Osteocyte (Sensor)</div>
+                                    <div className="flex items-center gap-3 mb-2.5"><div className="w-4 h-4 rounded-full bg-rose-600 shadow-[0_0_10px_rgba(225,29,72,0.8)] border border-rose-300"></div> Osteoclast (Resorber)</div>
+                                    <div className="flex items-center gap-3 mb-2.5"><div className="w-4 h-4 rounded-lg bg-blue-600 shadow-[0_0_10px_rgba(37,99,235,0.8)] border border-blue-300"></div> Osteoblast (Builder)</div>
+                                    <div className="flex items-center gap-3 mb-2.5"><div className="w-4 h-4 rounded-full bg-teal-400 shadow-[0_0_10px_rgba(45,212,191,0.8)] border border-teal-200"></div> Macrophage (Cleaner)</div>
+                                    <div className="flex items-center gap-3"><div className="w-4 h-4 rounded-full bg-slate-400 shadow-[0_0_5px_rgba(148,163,184,0.5)] border border-slate-200"></div> Lining Cell</div>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Controls & Description Grid */}
+                        <div className="grid md:grid-cols-3 gap-6">
+                            
+                            {/* Controls */}
+                            <div className="md:col-span-1 flex flex-col gap-4">
+                                <div className="flex items-center justify-between bg-slate-800/80 p-3 rounded-2xl border border-slate-600/50 shadow-lg">
+                                    <button onClick={prevPhase} className="p-3 hover:bg-slate-700 text-slate-300 rounded-xl transition-colors" title="Previous"><ChevronLeft size={28} /></button>
+                                    <button onClick={() => setIsPlaying(!isPlaying)} className={`p-5 rounded-full transition-all shadow-[0_0_20px_rgba(0,0,0,0.5)] hover:scale-105 ${isPlaying ? 'bg-amber-500 text-slate-900 hover:bg-amber-400' : 'bg-emerald-500 text-slate-900 hover:bg-emerald-400'}`}>
+                                        {isPlaying ? <Pause size={28} /> : <Play size={28} fill="currentColor" className="ml-1" />}
+                                    </button>
+                                    <button onClick={nextPhase} className="p-3 hover:bg-slate-700 text-slate-300 rounded-xl transition-colors" title="Next"><ChevronRight size={28} /></button>
+                                </div>
+                                <div className="flex items-center justify-between px-2 bg-slate-800/40 p-3 rounded-xl border border-slate-700/50">
+                                    <button onClick={reset} className="flex items-center gap-2 py-1 text-sm font-bold text-slate-400 hover:text-white transition-colors"><RotateCcw size={18} /> Restart</button>
+                                    <label className="flex items-center gap-2 text-sm font-bold text-slate-400 cursor-pointer hover:text-white transition-colors"><input type="checkbox" checked={showLabels} onChange={() => setShowLabels(!showLabels)} className="rounded text-emerald-500 w-4 h-4 bg-slate-700 border-slate-600" /> Labels</label>
+                                </div>
+                            </div>
+
+                            {/* Info Panel */}
+                            <div className="md:col-span-2 bg-gradient-to-br from-slate-800/80 to-slate-800/40 backdrop-blur-md p-6 rounded-2xl border border-slate-600/50 shadow-lg relative overflow-hidden">
+                                <div className="absolute top-0 right-0 w-32 h-32 bg-rose-500/10 rounded-full blur-3xl -mr-10 -mt-10 pointer-events-none"></div>
+                                <div className="flex items-start gap-5 relative z-10">
+                                    <div className="bg-slate-900 p-3 rounded-xl border border-slate-700 shadow-inner">
+                                        <Info className="text-emerald-400 flex-shrink-0" size={28} />
+                                    </div>
+                                    <div>
+                                        <h3 className="text-xl font-bold text-white mb-2">{currentPhase.title} Details</h3>
+                                        <p className="text-slate-300 text-base leading-relaxed">{currentPhase.description}</p>
+                                        <div className="mt-5 pt-5 border-t border-slate-700/50">
+                                            <strong className="text-xs text-slate-500 font-black uppercase tracking-widest">Active Cellular Agents:</strong>
+                                            <div className="flex flex-wrap gap-2 mt-3">
+                                                {currentPhase.cells.map(cell => (
+                                                    <span key={cell} className="text-xs bg-slate-900/80 px-4 py-2 rounded-lg shadow-inner border border-slate-600 text-blue-300 capitalize font-bold flex items-center gap-2">
+                                                        <div className={`w-2 h-2 rounded-full 
+                                                            ${cell.includes('osteoclast') ? 'bg-rose-500' : 
+                                                              cell.includes('osteoblast') ? 'bg-blue-500' : 
+                                                              cell.includes('osteocyte') ? 'bg-emerald-500' : 
+                                                              cell.includes('macrophage') ? 'bg-teal-400' : 'bg-slate-400'}`}>
+                                                        </div>
+                                                        {cell.replace('-', ' ')}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<JawBoneRemodeling />);
+    </script>
+</body>
+</html>
